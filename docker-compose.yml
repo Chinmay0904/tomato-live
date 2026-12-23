@@ -1,0 +1,15 @@
+services:
+  tomato:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?Set a strong JWT_SECRET in .env}
+      ENABLE_EVAL_ENDPOINT: ${ENABLE_EVAL_ENDPOINT:-true}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-REDACTED}
+      ENABLE_DEMO: ${ENABLE_DEMO:-true}
+    volumes:
+      - tomato-data:/app/data
+volumes:
+  tomato-data:

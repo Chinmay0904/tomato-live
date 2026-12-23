@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tomato Live • Dispatch</title>
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <a href="#dispatch" class="brand"
+          ><svg width="37" height="37" viewBox="0 0 40 40">
+            <path fill="#f33728" d="M20 10C-4 2 -4 38 20 38S44 3 20 10" />
+            <path
+              d="M19 12Q12 14 9 10Q15 11 16 9L12 5L19 7L22 1L24 2L22 8L31 6L26 10L32 13L23 12L19 17Z"
+              fill="#16894d"
+            />
+            <path
+              d="M8 21Q8 17 11 16"
+              stroke="white"
+              stroke-width="3"
+              fill="none"
+              stroke-linecap="round"
+            /></svg
+          >Tomato&nbsp;<b>Live</b></a
+        >
+        <nav>
+          <a href="#dispatch" data-tab="dispatch"
+            ><i data-i="layout-dashboard"></i>Dispatch</a
+          ><a href="#orders" data-tab="orders"><i data-i="package"></i>Orders</a
+          ><a href="#riders" data-tab="riders"><i data-i="bike"></i>Riders</a
+          ><a href="/docs" target="_blank"
+            >API Docs<i data-i="arrow-up-right"></i
+          ></a>
+        </nav>
+        <div class="online"><em></em><span id="health">Connecting</span></div>
+        <button id="profile" aria-label="Operator profile">CK</button>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="title">
+        <div>
+          <h1>Live dispatch</h1>
+          <div class="sub">
+            <i data-i="map-pin"></i>Bengaluru, IN <span>•</span>
+            <span id="clock"></span>
+          </div>
+        </div>
+        <div class="actions">
+          <button id="pause"><i data-i="pause"></i>Pause demo</button
+          ><button class="primary" id="new">
+            <i data-i="plus"></i>New order
+          </button>
+        </div>
+      </div>
+      <div id="stats"></div>
+      <section id="dashboard">
+        <article id="fleet">
+          <div class="panel">
+            <h2>Dispatch map</h2>
+            <span class="live"><em></em>Live</span
+            ><button class="icon" id="expand" aria-label="Expand map">
+              <i data-i="maximize-2"></i>
+            </button>
+          </div>
+          <div id="map">
+            <div id="stage"></div>
+            <div class="zoom">
+              <button id="plus" aria-label="Zoom in">
+                <i data-i="plus"></i></button
+              ><button id="minus" aria-label="Zoom out">
+                <i data-i="minus"></i></button
+              ><button id="center" aria-label="Recenter">
+                <i data-i="locate-fixed"></i>
+              </button>
+            </div>
+            <div class="legend">
+              <span><b></b>Rider</span><span><b></b>Restaurant</span
+              ><span><b></b>Customer</span>
+            </div>
+          </div>
+        </article>
+        <article class="feed">
+          <div class="panel">
+            <h2>Active orders</h2>
+            <span id="count"></span
+            ><button class="icon" id="filter" aria-label="Filter orders">
+              <i data-i="list-filter"></i>
+            </button>
+          </div>
+          <div id="list"></div>
+          <a class="more" href="#orders"
+            >View all orders <i data-i="arrow-right"></i
+          ></a>
+        </article>
+      </section>
+      <article id="table" hidden></article>
+      <div id="detail"></div>
+    </main>
+    <dialog>
+      <div class="panel">
+        <h2 id="modalTitle"></h2>
+        <button class="icon" id="close" aria-label="Close">
+          <i data-i="x"></i>
+        </button>
+      </div>
+      <div id="content"></div>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
