@@ -16,10 +16,11 @@ jobs:
       - name: Verify the deployment image
         run: |
           docker build -t tomato-live:ci .
+          export PAYMENT_WEBHOOK_SECRET="$(openssl rand -hex 32)"
           docker run -d --name tomato-ci -p 127.0.0.1:3000:3000 \
             -e JWT_SECRET="$(openssl rand -hex 32)" \
             -e ENABLE_EVAL_ENDPOINT=true \
-            -e PAYMENT_WEBHOOK_SECRET=REDACTED tomato-live:ci
+            -e PAYMENT_WEBHOOK_SECRET tomato-live:ci
           npm run verify
       - name: Show container logs on failure
         if: failure()

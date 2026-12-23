@@ -7,7 +7,7 @@ services:
     environment:
       JWT_SECRET: ${JWT_SECRET:?Set a strong JWT_SECRET in .env}
       ENABLE_EVAL_ENDPOINT: ${ENABLE_EVAL_ENDPOINT:-true}
-      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-REDACTED}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:?Set the mock signing key in .env}
       ENABLE_DEMO: ${ENABLE_DEMO:-true}
     volumes:
       - tomato-data:/app/data

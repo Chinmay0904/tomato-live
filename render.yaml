@@ -15,4 +15,4 @@ services:
       - key: ENABLE_RATE_LIMITING
         value: "true"
       - key: PAYMENT_WEBHOOK_SECRET
-        value: REDACTED
+        sync: false

@@ -7,10 +7,11 @@
     "node": ">=24.14"
   },
   "scripts": {
-    "verify": "node scripts/verify.js",
+    "verify": "node --env-file-if-exists=.env scripts/verify.js",
     "start": "node --env-file-if-exists=.env server/main.js",
     "test": "node --test test/*.test.js",
-    "simulate": "node scripts/simulate.js",
+    "simulate": "node --env-file-if-exists=.env scripts/simulate.js",
+    "timeout": "node --env-file-if-exists=.env scripts/timeout.js",
     "admin": "node --env-file-if-exists=.env scripts/admin.js"
   },
   "dependencies": {

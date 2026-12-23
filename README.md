@@ -4,6 +4,20 @@ Order dispatch, payment verification and customer tracking for a single-city del
 
 ![Tomato Live dispatch dashboard with live rider markers, delivery ETAs and the active order list](docs/dashboard.png)
 
+## Feature status
+
+| Area | Status | Verification |
+| --- | --- | --- |
+| M1–M2 · Roles and orders | Implemented | JWT ownership checks, payment gate, cancellation and retry tests |
+| M3–M4 · Location and dispatch | Implemented | Nearest rider, offline cutoff, real offer timeout, concurrent acceptance and capacity tests |
+| M5–M6 · Tracking and payments | Implemented | SSE location and ETA updates, signed events, forgery and replay checks |
+| M7 · Support | Implemented for two intents | Authorized order lookup and delay classification via local tools |
+| G1–G2 · Tests and simulator | Implemented | Two API processes sharing a temporary database, plus a 100-rider HTTP simulator |
+| Extras | Implemented | Grouped pickups, surge radius and per-IP limits |
+| Deployment | Configuration included | Verify the public URL separately using the steps below |
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the system diagram, data model and trade-offs.
+
 ## Run locally
 
 Use Node.js **24.14+** with SQLite R*Tree support. No external database, map key or AI account is required.
@@ -11,10 +25,11 @@ Use Node.js **24.14+** with SQLite R*Tree support. No external database, map key
 ```powershell
 npm ci
 Copy-Item .env.example .env
+# Edit .env and set PAYMENT_WEBHOOK_SECRET before starting
 npm start
 ```
 
-On macOS or Linux use `cp .env.example .env`. Keep an existing configured `.env` if you already have one.
+On macOS or Linux use `cp .env.example .env`. Keep an existing configured `.env` if you already have one. See [.env.example](.env.example). Use the mock signing key from the brief for evaluation. For private local testing, any randomly generated signing key works if the client and server share it.
 
 - [Dashboard](http://127.0.0.1:3000) · [Swagger UI](http://127.0.0.1:3000/docs) · [OpenAPI JSON](http://127.0.0.1:3000/openapi.json) · [Readiness](http://127.0.0.1:3000/health)
 - Open **New order**, choose a kitchen and destination, then **Create order**. Mark it ready, watch a rider accept, and ask support about the order. Click the selected row for the next allowed action.
@@ -22,18 +37,31 @@ On macOS or Linux use `cp .env.example .env`. Keep an existing configured `.env`
 - The map and streets are schematic. Dashboard counts, ETA and trend lines use session samples. Online status reflects successful rider pings within the last minute.
 - To follow an order created independently through the API, click **Track order** and enter its UUID and customer JWT. The tracker reads the authorized order and subscribes to its SSE stream. The token stays in memory for that view and is never placed in the URL.
 
+## Test logins
+
+The dashboard opens without a login. API testers obtain short-lived logins through the evaluation endpoint described below. No fixed usernames or passwords are needed. In Swagger, run `POST /api/eval/actors`, then click **Authorize** and paste the appropriate token without the Bearer prefix. Switch tokens when changing roles.
+
+| Role | Token source | Allowed actions |
+| --- | --- | --- |
+| Customer | `customers[0].token` | Create, read, track, cancel and ask about owned orders |
+| Restaurant | `restaurants[0].token` | Accept paid orders and mark food ready |
+| Rider | `riders[0].token` | Ping, read offers, accept, pick up and deliver |
+| Admin | Run `npm run admin` in the server environment | View queue metrics and classified delays |
+
+Never commit actor tokens, the generated local JWT key, or a filled-in environment file.
+
 ## Free evaluation deployment
 
 1. Publish this repository publicly on GitHub, including the root `render.yaml` and `Dockerfile`.
 2. Sign in to the [Render dashboard](https://dashboard.render.com/) and choose **New → Blueprint**. Connect GitHub, select your repository and choose its `main` branch.
-3. Give the Blueprint a name. Use the root `render.yaml` and confirm the preview lists one **Free** Docker web service. Click **Deploy Blueprint**. The file requests a generated private JWT secret, enables evaluation actors and the demo, and configures the specified mock webhook secret.
+3. Give the Blueprint a name. Use the root `render.yaml` and confirm the preview lists one **Free** Docker web service. Enter the assessment's mock signing key when prompted for `PAYMENT_WEBHOOK_SECRET`. Set the same value in your local ignored `.env`. Click **Deploy Blueprint**. Render generates a separate private JWT signing key.
 4. After deployment, open the service URL followed by `/health` and `/docs`. Wait for a healthy worker. In your project terminal run the following commands with your actual service URL.
 
 ```powershell
 npm run verify -- https://YOUR-SERVICE.onrender.com
 # Optional real offer-expiry test, approximately 31 seconds
 $env:BASE_URL = "https://YOUR-SERVICE.onrender.com"
-node scripts/timeout.js
+npm run timeout
 Remove-Item Env:BASE_URL
 ```
 
@@ -133,8 +161,18 @@ Use a single persistent Node or Docker service. Build with `npm ci --omit=dev` a
 | `HOST`, `PORT` | `0.0.0.0` and the host's assigned port |
 | `JWT_SECRET` | Private random value, at least 32 bytes |
 | `ENABLE_EVAL_ENDPOINT` | `true` |
-| `PAYMENT_WEBHOOK_SECRET` | `REDACTED` for evaluation only |
+| `PAYMENT_WEBHOOK_SECRET` | Mock signing value specified in the assessment brief |
 | `DB_PATH` | `data/live.sqlite` on persistent local disk. Mount `/app/data` for Docker |
 | `ENABLE_DEMO`, `ENABLE_RATE_LIMITING` | `true` |
 
 Expose HTTPS, disable proxy buffering for SSE and use `/health` for readiness. Keep the worker running continuously. The evaluation actor hook and publicly specified mock payment secret are intended only for isolated test data. Disable evaluation and demo endpoints and rotate the webhook secret before handling any real data.
+
+## AI usage log
+
+| Stage | Assistance | Checks performed |
+| --- | --- | --- |
+| Backend | OpenAI Codex inspected an existing scaffold and wrote substantial parts of the Fastify API, SQLite schema, worker, tracking and support tools. | Local integration tests, concurrent requests and real offer expiry |
+| Frontend | Codex generated the dashboard, illustrative map and browser interactions. | Headless Edge tests at desktop and mobile widths |
+| Delivery | Codex created the simulator, verification scripts, deployment configuration, CI workflow and documentation. | Local installation, simulator and API checks. Public deployment needs separate verification. |
+
+Runtime support uses a local Naive Bayes classifier and two database tools. It does not send customer or rider data to a hosted language model.

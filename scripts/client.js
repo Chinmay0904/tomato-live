@@ -21,8 +21,12 @@ export function pay(
   id = randomUUID(),
   time = Math.floor(Date.now() / 1000),
   expected,
-  secret = process.env.PAYMENT_WEBHOOK_SECRET || "REDACTED",
+  secret = process.env.PAYMENT_WEBHOOK_SECRET,
 ) {
+  if (!secret)
+    throw Error(
+      "Set PAYMENT_WEBHOOK_SECRET in .env or the shell before testing payments.",
+    );
   const body = {
     id,
     type: "payment.succeeded",
