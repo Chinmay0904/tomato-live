@@ -104,7 +104,11 @@ async function api(path, actor, body, headers = {}) {
   if (!res.ok) throw Error(data.error.message);
   return data;
 }
-const ping = (r) => api("riders/" + r.id + "/location", r, point(r.p));
+const online = (r) => Date.now() - r.ack < 60000;
+async function ping(r) {
+  await api("riders/" + r.id + "/location", r, point(r.p));
+  r.ack = Date.now();
+}
 async function change(o, status) {
   const actor =
     status === "CANCELLED"
@@ -129,6 +133,7 @@ async function create(shop, area, total) {
   await api("demo/" + o.id + "/pay", customer, {});
   await change(o, "ACCEPTED");
   orders.push(o);
+  sample();
   return o;
 }
 async function accept(r) {
@@ -139,11 +144,11 @@ async function accept(r) {
     Object.assign(o, await api(path + "/" + f.offer_id + "/accept", r, {}));
   }
 }
-async function assign(o, r) {
+async function assign(o) {
   await change(o, "READY");
-  for (let i = 0; i < 30 && !o.rider_id; i++) {
+  for (let i = 0; i < 20 && !o.rider_id; i++) {
     await new Promise((resolve) => setTimeout(resolve, 100));
-    await accept(r);
+    await Promise.all(riders.filter(online).map(accept));
   }
   if (!o.rider_id)
     throw Error("Waiting for dispatch worker. Refresh to retry.");
@@ -162,17 +167,18 @@ async function init() {
   riders = a.riders.map((r, i) => ({ ...r, p: starts[i], name: names[i] }));
   await ping(riders[0]);
   const first = await create(0, 0, 64900);
-  await assign(first, riders[0]);
+  await assign(first);
   await Promise.all(riders.map(ping));
   await create(1, 1, 34900);
   const third = await create(2, 2, 49900);
-  await assign(third, riders[2]);
+  await assign(third);
   await change(await create(3, 3, 89900), "READY");
   await create(4, 4, 26900);
   for (let i = 0; i < 3; i++) {
     const past = await create(5, 5, 29900);
-    await assign(past, riders[5]);
+    await assign(past);
     await change(past, "DELIVERED");
+    sample();
   }
   ready = true;
   $("#new").disabled = $("#pause").disabled = false;
@@ -196,10 +202,10 @@ async function tick() {
           len = Math.hypot(dest[0] - r.p[0], dest[1] - r.p[1]);
         if (len <= 8) {
           r.p = dest;
-          if (++o.segment === points.length) {
+          if (o.segment === points.length - 1) {
             await ping(r);
             await change(o, "DELIVERED");
-          }
+          } else o.segment++;
         } else r.p = r.p.map((v, i) => v + ((dest[i] - v) * 8) / len);
       }
     await Promise.all(riders.map(ping));
@@ -221,19 +227,27 @@ async function tick() {
         ),
     );
     health(true);
+    sample();
     render();
   } catch (e) {
     health(false);
+    render();
     error(e);
   } finally {
     busy = false;
   }
 }
-async function track(o, signal) {
+async function track(
+  o,
+  signal,
+  viewer = customer,
+  update = render,
+  disconnected = () => {},
+) {
   while (!signal.aborted)
     try {
       const response = await fetch("/api/orders/" + o.id + "/track", {
-        headers: { Authorization: "Bearer " + customer.token },
+        headers: { Authorization: "Bearer " + viewer.token },
         signal,
       });
       if (!response.ok) throw Error("Tracking unavailable");
@@ -252,11 +266,13 @@ async function track(o, signal) {
             const data = JSON.parse(event.slice(6));
             if (data.updated_at >= o.updated_at) {
               Object.assign(o, data);
-              render();
+              update();
             }
           }
       }
+      if (!signal.aborted) throw Error("Stream closed");
     } catch {
+      if (!signal.aborted) disconnected();
       if (!signal.aborted) await new Promise((r) => setTimeout(r, 2000));
     }
 }
@@ -267,21 +283,43 @@ function select(o) {
   track(o, tracking.signal);
   render();
 }
-const sparks = [
-  "0,30 10,27 19,19 28,21 38,13 48,17 57,26 65,24 76,14 85,18 95,11 105,13 114,4",
-  "0,30 12,29 22,21 32,23 44,14 54,19 65,12 74,17 84,11 94,14 105,5 114,7",
-  "0,12 10,18 20,15 30,23 40,10 50,14 60,19 70,17 80,27 92,21 102,27 114,18",
-  "0,33 10,27 20,29 31,21 41,26 51,16 61,18 71,9 82,15 94,9 104,11 114,3",
-];
-function stats(active) {
+const samples = [[0, 0, 0, 0]];
+function metrics(active) {
   const times = active.map((o) => o.eta_seconds).filter((x) => x != null);
   const avg = times.length
     ? Math.ceil(times.reduce((a, b) => a + b, 0) / times.length / 60)
-    : "—";
+    : 0;
+  return [
+    active.length,
+    riders.filter(online).length,
+    avg,
+    orders.filter((o) => o.status === "DELIVERED").length,
+  ];
+}
+function sample() {
+  samples.push(metrics(orders.filter(live)));
+  if (samples.length > 36) samples.shift();
+}
+function stats(active) {
+  const values = metrics(active);
+  const sparks = values.map((_, k) => {
+    const series = [...samples, values].map((v) => v[k]);
+    const high = Math.max(1, ...series);
+    return series
+      .map((n, i) =>
+        [(i * 114) / (series.length - 1), 39 - (n * 34) / high].join(","),
+      )
+      .join(" ");
+  });
   $("#stats").innerHTML = [
     ["Active orders", "shopping-bag", "#ef4135", active.length],
-    ["Online riders", "bike", "#3478ee", riders.length],
-    ["Avg. ETA", "timer", "#ea951b", avg + "<small> min</small>"],
+    ["Online riders", "bike", "#3478ee", values[1]],
+    [
+      "Avg. ETA",
+      "timer",
+      "#ea951b",
+      (values[2] || "—") + "<small> min</small>",
+    ],
     [
       "Delivered",
       "circle-check-big",
@@ -291,7 +329,7 @@ function stats(active) {
   ]
     .map(
       ([title, i, c, n], k) =>
-        '<div class="stat" style="--c:' +
+        '<div class="stat" title="Recent session samples" style="--c:' +
         c +
         '"><div class="statlabel"><span>' +
         icon(i) +
@@ -361,27 +399,59 @@ function render() {
   $("#list").innerHTML =
     matching.map(row).join("") ||
     '<div class="pad">No active orders for this filter.</div>';
+  $("#find").hidden = page === "dispatch";
+  const term = $("#find input").value.toLowerCase().trim();
   if (page === "orders")
-    $("#table").innerHTML = orders.slice().reverse().map(row).join("");
+    $("#table").innerHTML = orders
+      .filter((o) =>
+        [
+          food[o.shop][0],
+          o.id,
+          "#TMT-" + o.num,
+          areas[o.area],
+          rider(o)?.name,
+          labels[o.status],
+        ]
+          .join(" ")
+          .toLowerCase()
+          .includes(term),
+      )
+      .sort((a, b) => b.num - a.num)
+      .map(row)
+      .join("");
   if (page === "riders")
     $("#table").innerHTML = riders
-      .map(
-        (r, i) =>
-          '<button class="row" data-rider="' +
-          i +
-          '">' +
-          icon("bike") +
-          r.name +
-          '<span class="right">' +
-          active.filter((o) => rider(o) === r).length +
-          " / " +
-          r.capacity +
-          " slots used</span>" +
-          icon("chevron-right") +
-          "</button>",
+      .map((r, i) =>
+        !r.name.toLowerCase().includes(term)
+          ? ""
+          : '<button class="row" data-rider="' +
+            i +
+            '">' +
+            icon("bike") +
+            r.name +
+            (online(r)
+              ? ' <span class="pill">Online</span>'
+              : ' <span class="pill CANCELLED">Offline</span>') +
+            '<span class="right">' +
+            active.filter((o) => rider(o) === r).length +
+            " / " +
+            r.capacity +
+            " slots used</span>" +
+            icon("chevron-right") +
+            "</button>",
       )
       .join("");
+  if (!$("#table").innerHTML)
+    $("#table").innerHTML = '<div class="pad">No matches found.</div>';
   if (!current) return;
+  $("#trip").hidden = false;
+  $("#trip").innerHTML =
+    icon("bike") +
+    (rider(current)?.name || labels[current.status]) +
+    " <b>" +
+    (live(current) ? eta(current) : labels[current.status]) +
+    "</b>" +
+    icon("chevron-right");
   draw(current, riders);
   $("#detail").innerHTML =
     '<article class="split"><div><h2>#TMT-' +
@@ -402,6 +472,110 @@ function render() {
   $("#inspect").onclick = details;
   $("#ask").onclick = support;
 }
+function timeline(o) {
+  const steps =
+    o.status === "CANCELLED"
+      ? ["PLACED", "CANCELLED"]
+      : Object.keys(labels).slice(0, 5);
+  return (
+    '<div class="steps">' +
+    steps
+      .map(
+        (s, i) =>
+          '<span class="' +
+          (i <= steps.indexOf(o.status) ? "passed" : "") +
+          '">' +
+          ({ ACCEPTED: "Accepted", PICKED_UP: "Picked up" }[s] || labels[s]) +
+          "</span>",
+      )
+      .join("") +
+    "</div>"
+  );
+}
+$("#lookup").onclick = () => {
+  modal(
+    "Track an API order",
+    '<p>Use your order ID and the customer JWT from the API. This view follows the live tracking stream.</p><form autocomplete="off"><label>Order ID<input required id="oid" placeholder="Order UUID"></label><label>Customer JWT<input required type="password" autocomplete="off" id="jwt" placeholder="Paste token"></label><button class="primary">Start tracking</button></form><p id="feedback" role="status"></p>',
+  );
+  const dialog = $("dialog"),
+    controller = new AbortController();
+  dialog.addEventListener(
+    "close",
+    () => {
+      controller.abort();
+      $("#content").replaceChildren();
+    },
+    { once: true },
+  );
+  $("form").onsubmit = async (e) => {
+    e.preventDefault();
+    const viewer = {
+      token: $("#jwt")
+        .value.trim()
+        .replace(/^Bearer\s+/i, ""),
+    };
+    const id = encodeURIComponent($("#oid").value.trim());
+    const feedback = $("#feedback");
+    feedback.textContent = "Checking access…";
+    try {
+      const o = await api("orders/" + id, viewer);
+      if (controller.signal.aborted) return;
+      $("#content").innerHTML =
+        '<div id="snapshot"></div><p id="connection"></p><button class="option" id="reason">Why is it late?</button><p id="reasonText"></p>';
+      const status = $("#connection"),
+        reason = $("#reasonText");
+      const show = () => {
+        const loc = o.rider_location;
+        $("#snapshot").innerHTML =
+          '<div class="split"><h2>' +
+          labels[o.status] +
+          '</h2><span class="pill ' +
+          o.status +
+          '">ETA ' +
+          eta(o) +
+          "</span></div>" +
+          timeline(o) +
+          "<p>Payment · " +
+          o.payment_status +
+          "<br>Rider · " +
+          (o.rider_id || "Unassigned") +
+          "<br>" +
+          (loc
+            ? (loc.online ? "Last ping" : "Offline") +
+              " · " +
+              loc.lat.toFixed(5) +
+              ", " +
+              loc.lng.toFixed(5)
+            : "") +
+          "</p>";
+        status.textContent = "Connected · " + new Date().toLocaleTimeString();
+      };
+      show();
+      status.textContent = "Opening live stream…";
+      track(
+        o,
+        controller.signal,
+        viewer,
+        show,
+        () => (status.textContent = "Reconnecting…"),
+      );
+      $("#reason").onclick = async () => {
+        try {
+          reason.textContent = (
+            await api("support/ask", viewer, {
+              order_id: o.id,
+              question: "Why is it late?",
+            })
+          ).answer;
+        } catch (e) {
+          reason.textContent = e.message;
+        }
+      };
+    } catch (err) {
+      feedback.textContent = err.message;
+    }
+  };
+};
 function details() {
   const o = current,
     next =
@@ -414,7 +588,8 @@ function details() {
             : null;
   modal(
     "Order #TMT-" + o.num,
-    '<span class="pill ' +
+    timeline(o) +
+      '<span class="pill ' +
       o.status +
       '">' +
       labels[o.status] +
@@ -474,7 +649,7 @@ function support() {
     .forEach((b) => (b.onclick = () => ask(b.textContent)));
   $("form").onsubmit = (e) => {
     e.preventDefault();
-    ask($("input").value);
+    ask($("form input").value);
   };
 }
 function showRider(i) {
@@ -556,7 +731,7 @@ $("#new").onclick = () => {
       const o = await create(
         +$("#shop").value,
         +$("#area").value,
-        Math.round($("input").value * 100),
+        Math.round($("form input").value * 100),
       );
       orders.unshift(orders.pop());
       filter = "";
@@ -588,7 +763,12 @@ $("#profile").onclick = () =>
       icon("arrow-up-right") +
       "</a>",
   );
-window.onhashchange = render;
+$("#find input").oninput = render;
+$("#trip").onclick = details;
+window.onhashchange = () => {
+  $("#find input").value = "";
+  render();
+};
 render();
 init().catch((e) => {
   health(false);

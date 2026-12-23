@@ -731,3 +731,158 @@ form button,
     height: 39px;
   }
 }
+.demo-tag {
+  color: #a14919;
+  background: #fff0df;
+  border: 1px solid #f7e4d1;
+  border-radius: 12px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 700;
+}
+#trip {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  height: 40px;
+  box-shadow: 0 3px 14px #1e344522;
+  border: 0;
+  font-size: 12px;
+  z-index: 3;
+  gap: 10px;
+}
+#trip .i:first-child {
+  color: #3276ec;
+}
+#trip b {
+  border-left: 1px solid var(--line);
+  padding-left: 10px;
+  color: var(--green);
+}
+#trip .i:last-child {
+  width: 14px;
+  color: #7b889a;
+}
+.steps {
+  display: flex;
+  margin: 20px 0 26px;
+  font-size: 10px;
+  color: #667486;
+}
+.steps span {
+  position: relative;
+  flex: 1;
+  text-align: center;
+  padding-top: 19px;
+  font-weight: 650;
+}
+.steps span:before,
+.steps span:after {
+  content: "";
+  position: absolute;
+  background: #e3e8ef;
+  top: 5px;
+  left: 0;
+  right: 0;
+  height: 3px;
+}
+.steps span:first-child:before {
+  left: 50%;
+}
+.steps span:last-child:before {
+  right: 50%;
+}
+.steps span:after {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px white;
+  top: 1px;
+  left: calc(50% - 5px);
+}
+.steps .passed {
+  color: #14704e;
+}
+.steps .passed:before,
+.steps .passed:after {
+  background: #16ae77;
+}
+#find {
+  position: relative;
+  margin: 0 0 16px;
+}
+#find input {
+  margin: 0;
+  padding-left: 42px;
+}
+#find svg {
+  position: absolute;
+  left: 14px;
+  top: 12px;
+  color: #8694a6;
+}
+#snapshot,
+#content small {
+  overflow-wrap: anywhere;
+}
+#content #connection {
+  color: var(--green);
+  font-size: 12px;
+}
+#map .marker.selected {
+  animation: beacon 3s ease-in-out infinite;
+}
+@keyframes beacon {
+  50% {
+    box-shadow:
+      0 0 0 14px #3375ea10,
+      0 3px 7px #1b295d55;
+  }
+}
+@media (max-width: 820px) {
+  .title {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .actions {
+    width: 100%;
+    gap: 8px;
+  }
+  .actions button {
+    padding: 0 8px;
+    flex: 1;
+    white-space: nowrap;
+    font-size: 12px;
+  }
+}
+@media (max-width: 480px) {
+  .actions button {
+    font-size: 11px;
+    gap: 4px;
+    padding: 0 4px;
+  }
+  .actions .i {
+    width: 14px;
+  }
+  .sub {
+    font-size: 11px;
+  }
+  .demo-tag {
+    font-size: 10px;
+  }
+  #trip {
+    top: 8px;
+    left: 8px;
+    height: 30px;
+    font-size: 10px;
+  }
+  .steps {
+    font-size: 9px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #map .marker.selected {
+    animation: none;
+  }
+}

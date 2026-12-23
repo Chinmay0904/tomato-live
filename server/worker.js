@@ -80,8 +80,16 @@ function dispatch(id) {
     );
   run("UPDATE jobs SET due=?,attempt=attempt+1 WHERE id=?", due, id);
 }
+let cleanup = 0;
 function tick() {
   try {
+    if (Date.now() > cleanup) {
+      cleanup = Date.now() + 60000;
+      run(
+        "DELETE FROM geo WHERE k IN (SELECT g.k FROM geo g CROSS JOIN actors a ON a.rowid=g.k WHERE a.seen<=?)",
+        Date.now() - offline,
+      );
+    }
     const jobs = all(
       "SELECT id FROM jobs WHERE due<=? ORDER BY due LIMIT 32",
       Date.now(),

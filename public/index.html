@@ -45,10 +45,11 @@
           <h1>Live dispatch</h1>
           <div class="sub">
             <i data-i="map-pin"></i>Bengaluru, IN <span>•</span>
-            <span id="clock"></span>
+            <span id="clock"></span><span class="demo-tag">Demo fleet</span>
           </div>
         </div>
         <div class="actions">
+          <button id="lookup"><i data-i="radar"></i>Track order</button>
           <button id="pause"><i data-i="pause"></i>Pause demo</button
           ><button class="primary" id="new">
             <i data-i="plus"></i>New order
@@ -67,6 +68,7 @@
           </div>
           <div id="map">
             <div id="stage"></div>
+            <button id="trip" hidden></button>
             <div class="zoom">
               <button id="plus" aria-label="Zoom in">
                 <i data-i="plus"></i></button
@@ -96,6 +98,14 @@
           ></a>
         </article>
       </section>
+      <div id="find" hidden>
+        <i data-i="search"></i
+        ><input
+          type="search"
+          placeholder="Find an order or rider"
+          aria-label="Search"
+        />
+      </div>
       <article id="table" hidden></article>
       <div id="detail"></div>
     </main>

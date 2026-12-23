@@ -36,9 +36,10 @@ export async function auth(req) {
     check(false, "Valid bearer token required", 401);
   }
   const { id, role } = req.actor;
-  if (req.url.startsWith("/api/riders/"))
+  const route = req.routeOptions.url;
+  if (route.startsWith("/api/riders/"))
     check(role === "RIDER" && req.params.id === id, "Wrong rider", 403);
-  if (req.url.startsWith("/api/admin/"))
+  if (route.startsWith("/api/admin/"))
     check(role === "ADMIN", "Admin only", 403);
 }
 export function access(actor, id) {

@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: tomato-live
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /health
+    envVars:
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ENABLE_EVAL_ENDPOINT
+        value: "true"
+      - key: ENABLE_DEMO
+        value: "true"
+      - key: ENABLE_RATE_LIMITING
+        value: "true"
+      - key: PAYMENT_WEBHOOK_SECRET
+        value: REDACTED

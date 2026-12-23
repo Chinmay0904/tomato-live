@@ -19,11 +19,9 @@ worker.on("error", (e) => {
 app.setErrorHandler((e, req, res) => {
   const code = e.statusCode || 500;
   if (code >= 500) console.error(e);
-  res
-    .code(code)
-    .send({
-      error: { code, message: code >= 500 ? "Service unavailable" : e.message },
-    });
+  res.code(code).send({
+    error: { code, message: code >= 500 ? "Service unavailable" : e.message },
+  });
 });
 app.setNotFoundHandler(() => check(false, "Not found", 404));
 app.removeContentTypeParser("application/json");
@@ -45,16 +43,20 @@ app.addHook("onRequest", async (req) => {
   if (process.env.ENABLE_RATE_LIMITING === "false") return;
   const key =
     req.ip +
-    (req.url === "/api/eval/actors" || req.url === "/api/demo" ? ":seed" : "");
+    (["/api/eval/actors", "/api/demo"].includes(req.routeOptions.url)
+      ? ":seed"
+      : "");
   const n = (limits.get(key) || 0) + 1;
   limits.set(key, n);
   check(n <= (key.endsWith(":seed") ? 30 : 30000), "Rate limit exceeded", 429);
 });
 app.addHook("preHandler", async (req) => {
   if (req.method === "POST") {
-    req.body ??= {};
+    if (req.body === undefined) req.body = {};
     check(
-      typeof req.body === "object" && !Array.isArray(req.body),
+      req.body !== null &&
+        typeof req.body === "object" &&
+        !Array.isArray(req.body),
       "JSON object required",
     );
   }
@@ -103,18 +105,19 @@ app.get("/api/orders/:id", secure, async ({ actor, params }) => {
 });
 app.post("/api/riders/:id/location", secure, async ({ actor, body }) => {
   const { lat, lng } = coords(body);
+  const seen = Date.now();
   check(
     run(
       "UPDATE actors SET lat=?,lng=?,seen=? WHERE id=?",
       lat,
       lng,
-      Date.now(),
+      seen,
       actor.id,
     ).changes,
     "Unknown rider",
     404,
   );
-  return { ok: true };
+  return { ok: true, seen };
 });
 app.get("/api/riders/:id/offers", secure, async ({ actor }) => ({
   offers: all(
@@ -210,7 +213,7 @@ asset(
   "font/woff2",
 );
 const icons =
-  "layout-dashboard package bike arrow-up-right map-pin pause plus maximize-2 minus locate-fixed list-filter arrow-right x store house timer circle-check-big play clock-3 shopping-bag message-circle chevron-right check truck".split(
+  "layout-dashboard package bike arrow-up-right map-pin pause plus maximize-2 minus locate-fixed list-filter arrow-right x store house timer circle-check-big play clock-3 shopping-bag message-circle chevron-right check truck radar search".split(
     " ",
   );
 const symbols = icons.map((name) => {

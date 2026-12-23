@@ -19,7 +19,27 @@ On macOS or Linux use `cp .env.example .env`. Keep an existing configured `.env`
 - [Dashboard](http://127.0.0.1:3000) · [Swagger UI](http://127.0.0.1:3000/docs) · [OpenAPI JSON](http://127.0.0.1:3000/openapi.json) · [Readiness](http://127.0.0.1:3000/health)
 - Open **New order**, choose a kitchen and destination, then **Create order**. Mark it ready, watch a rider accept, and ask support about the order. Click the selected row for the next allowed action.
 - Each page load creates a separate demo fleet. The browser simulates actors and payment, then uses the same order transitions, queue, offer acceptance, location and tracking APIs. Pausing stops movement and automatic status changes while pings and dispatch continue. Demo actors cannot serve evaluation orders.
-- The map is a schematic of Bengaluru. Routes and card sparklines are illustrative. Counts and ETAs come from the demo session. The server stores actual API coordinates.
+- The map and streets are schematic. Dashboard counts, ETA and trend lines use session samples. Online status reflects successful rider pings within the last minute.
+- To follow an order created independently through the API, click **Track order** and enter its UUID and customer JWT. The tracker reads the authorized order and subscribes to its SSE stream. The token stays in memory for that view and is never placed in the URL.
+
+## Free evaluation deployment
+
+1. Publish this repository publicly on GitHub, including the root `render.yaml` and `Dockerfile`.
+2. Sign in to the [Render dashboard](https://dashboard.render.com/) and choose **New → Blueprint**. Connect GitHub, select your repository and choose its `main` branch.
+3. Give the Blueprint a name. Use the root `render.yaml` and confirm the preview lists one **Free** Docker web service. Click **Deploy Blueprint**. The file requests a generated private JWT secret, enables evaluation actors and the demo, and configures the specified mock webhook secret.
+4. After deployment, open the service URL followed by `/health` and `/docs`. Wait for a healthy worker. In your project terminal run the following commands with your actual service URL.
+
+```powershell
+npm run verify -- https://YOUR-SERVICE.onrender.com
+# Optional real offer-expiry test, approximately 31 seconds
+$env:BASE_URL = "https://YOUR-SERVICE.onrender.com"
+node scripts/timeout.js
+Remove-Item Env:BASE_URL
+```
+
+5. Submit the public repository URL, service root URL and Swagger URL. The verification script creates a fresh test order, checks payment and replay protection, accepts an offer, observes streamed ETA changes, asks support and completes delivery. No admin token is required for this flow.
+
+**Free hosting limits.** [Render Free](https://render.com/docs/free) sleeps after 15 minutes of inactivity. Startup can take about a minute and the SQLite file is lost on sleep, restart or redeploy. Open `/health` before a scheduled evaluation and start with new actors. For tests that span restarts or require immediate unattended availability, use a persistent, always-running host. [Blueprint documentation](https://render.com/docs/infrastructure-as-code).
 
 ## Test and reproduce
 
