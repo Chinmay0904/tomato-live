@@ -7,6 +7,7 @@
     "node": ">=24.14"
   },
   "scripts": {
+    "benchmark": "node scripts/benchmark.js",
     "setup": "node scripts/setup.js",
     "verify": "node --env-file-if-exists=.env scripts/verify.js",
     "start": "node --env-file-if-exists=.env server/main.js",

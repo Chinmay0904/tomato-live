@@ -203,10 +203,32 @@ route(
   { order_id: "uuid", question: "Where is my order?" },
   { answer: "Your order is placed.", status: "PLACED" },
 );
-route("admin/metrics", "Admin • Dispatch metrics", null, {
-  queue: 1,
-  orders_by_status: [{ status: "READY", count: 1 }],
-});
+route(
+  "admin/metrics",
+  "Admin • Queue, online fleet and first-offer latency (last 5 minutes, up to 1,000 samples)",
+  null,
+  {
+    queue: 1,
+    orders_by_status: [{ status: "READY", count: 1 }],
+    dispatch: {
+      due: 0,
+      pending_offers: 1,
+      waiting_for_offer: 0,
+      oldest_ready_ms: 420,
+      surge: false,
+      worker_healthy: true,
+    },
+    fleet: { online: 2, capacity: 4, assigned: 0, reserved: 1, available: 3 },
+    first_offer: { samples: 1, p50_ms: 104, p95_ms: 104 },
+  },
+);
+const metricsSchema =
+  spec.paths["/api/admin/metrics"].get.responses[200].content[
+    "application/json"
+  ].schema.properties;
+metricsSchema.dispatch.properties.oldest_ready_ms.nullable = true;
+metricsSchema.first_offer.properties.p50_ms.nullable = true;
+metricsSchema.first_offer.properties.p95_ms.nullable = true;
 route("admin/delays", "Admin • Delay classification", null, {
   delays: [order],
 });

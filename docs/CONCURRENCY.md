@@ -20,6 +20,16 @@ Each ping updates one actor row and replaces its R*Tree point via a database tri
 
 ## Extra features and tradeoffs
 
+### How to measure dispatch time
+
+Run `npm run benchmark` to seed an isolated database with 50,000 delivered orders and 100 riders, then release 100 READY orders at once. A test-only database trigger timestamps offer insertion. The benchmark includes worker startup and excludes payment, HTTP and rider response time. Compare runs on the same machine. The 95th percentile is the 95th fastest observation out of 100.
+
+SQLite previously started the surge check from all orders in the pool. The query now uses an explicit join order to visit due jobs through the schedule index first, looking up orders by ID and stopping at 20 matches. The R*Tree applies both latitude and longitude bounds, with a wider search across the date line. A single pass over eligible candidates chooses the best rider without sorting the full list.
+
+The worker records the first offer inside the reservation transaction. Its order ID is unique, so retries cannot replace the initial wait time. The admin endpoint uses a read transaction to keep queue and fleet counts consistent. It reads a bounded recent sample for percentiles, while historical observations remain on disk.
+
+### Dispatch policy
+
 - The search starts at 5 km, or 8 km with at least 20 due jobs in the same dispatch pool. It widens by 2 km per retry up to 15 km.
 - Riders can carry multiple orders up to their declared capacity. The route endpoint groups pickups by restaurant and greedily chooses the closest remaining drop-off. Assignment prioritizes proximity to the restaurant. The route is a heuristic and does not model traffic or detour costs.
 - A per-process fixed window allows 30 seed requests and 30,000 other requests per IP per minute. A proxy can aggregate traffic under one IP. Use an edge limiter for multiple servers.

@@ -29,6 +29,9 @@ CREATE TRIGGER IF NOT EXISTS placed AFTER INSERT ON orders BEGIN
 END;
 CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,due INTEGER,attempt INTEGER DEFAULT 0);
 CREATE INDEX IF NOT EXISTS schedule ON jobs(due);
+CREATE TABLE IF NOT EXISTS first_offers(
+ order_id TEXT PRIMARY KEY, realm TEXT NOT NULL, offered INTEGER NOT NULL, wait_ms INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS recent_offers ON first_offers(realm,offered);
 CREATE TABLE IF NOT EXISTS offers(offer_id TEXT PRIMARY KEY,order_id TEXT,rider_id TEXT,expires INTEGER,state TEXT DEFAULT 'PENDING');
 CREATE UNIQUE INDEX IF NOT EXISTS exclusive ON offers(order_id) WHERE state IN ('PENDING','ACCEPTED');
 CREATE INDEX IF NOT EXISTS reservations ON offers(rider_id,state,expires);
@@ -70,6 +73,8 @@ export const distance = (a, b) => {
 export const active = "('READY','PICKED_UP')";
 export const offline = 60000;
 export const riderLoad = `(SELECT count(*) FROM orders WHERE rider_id=a.id AND status IN ${active})`;
+export const reservedSlots = `(SELECT count(*) FROM offers WHERE rider_id=a.id AND state='PENDING' AND expires>?)`;
+export const surgeThreshold = 20;
 export function snapshot(id) {
   const o = one("SELECT * FROM orders WHERE id=?", id);
   if (!o) return;

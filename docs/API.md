@@ -85,3 +85,28 @@ SSE sends a JSON snapshot immediately, then changed snapshots at 500 ms sampling
 `POST /api/support/ask` accepts `{"order_id":"<id>","question":"Why is it late?"}`. A small local Naive Bayes classifier selects `locate_order` or `explain_delay`. The selected tool reads authorized order data. A template renders status and ETA. Delay rules use timestamps and rider freshness. The service reports when no reason is confirmed. This is a two-intent model, not a general chatbot.
 
 Admin JWTs can access `GET /api/admin/metrics` and `GET /api/admin/delays`. See [dispatch and scaling notes](CONCURRENCY.md) for race guarantees, batching, surge and limits.
+
+## Inspect dispatch metrics
+
+With the local server running, use a second PowerShell window in the project folder. This reads the current evaluation pool without exposing the token in the URL.
+
+```powershell
+$token = node --env-file-if-exists=.env scripts/admin.js
+Invoke-RestMethod -Uri http://127.0.0.1:3000/api/admin/metrics -Headers @{Authorization="Bearer $token"} | ConvertTo-Json -Depth 4
+```
+
+The token must come from the same environment as the service. A local token cannot administer a Render deployment with a different signing key. Dashboard demo orders are excluded.
+
+| Field | What it tells you |
+| --- | --- |
+| `orders_by_status` | Number of orders in each state, including completed orders |
+| `queue` | Unassigned READY orders, including orders with a pending offer |
+| `dispatch.due` | Jobs whose next attempt is due now. At 20 or more, surge mode expands the initial radius |
+| `dispatch.pending_offers` | Unexpired reservations awaiting a rider response |
+| `dispatch.waiting_for_offer` | Queued orders without a live reservation |
+| `dispatch.oldest_ready_ms` | Time since the oldest queued order became READY, or null for an empty queue |
+| `dispatch.worker_healthy` | This process received a worker heartbeat within five seconds |
+| `fleet` | Online rider count and their total, assigned, reserved and available slots. Offline riders are excluded |
+| `first_offer` | Samples, median and 95th percentile of READY-to-first-offer time in milliseconds. Uses the latest 1,000 observations from the past five minutes. Empty percentiles are null |
+
+For example, a queue of 10 with eight live offers means two orders are still waiting for a reservation. Check available slots and rider proximity before diagnosing a slow worker. Orders without any offer yet cannot contribute to the latency percentiles, so also check the oldest queued age.

@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
 import { randomUUID } from "node:crypto";
+import { SignJWT } from "jose";
 process.env.BASE_URL = "http://127.0.0.1:39145";
 process.env.PAYMENT_WEBHOOK_SECRET = "test-only";
 const { api, ping, accept, pay, offers, status, wait, base } =
@@ -15,6 +16,14 @@ test("payment, races, location, ownership, expiry, SSE and capacity", async (t) 
   const dir = mkdtempSync(join(tmpdir(), "tomato-")),
     file = join(dir, "test.sqlite");
   const jwtSecret = randomUUID();
+  const admin = {
+    token: await new SignJWT({ role: "ADMIN" })
+      .setProtectedHeader({ alg: "HS256" })
+      .setSubject("ops")
+      .setExpirationTime("5m")
+      .sign(Buffer.from(jwtSecret)),
+  };
+  const metrics = () => api("admin/metrics", admin);
   async function startServer(port) {
     const child = spawn(process.execPath, ["server/main.js"], {
       stdio: "inherit",
@@ -99,9 +108,22 @@ test("payment, races, location, ownership, expiry, SSE and capacity", async (t) 
     assert.fail("Expected " + n + " offers");
   }
   const [old] = await eventually(a);
+  const pending = await metrics();
+  assert.equal(pending.queue, 1);
+  assert.equal(pending.dispatch.pending_offers, 1);
+  assert.equal(pending.first_offer.samples, 1);
+  assert(pending.first_offer.p95_ms >= 0);
+  assert.deepEqual(pending.fleet, {
+    online: 2,
+    capacity: 4,
+    assigned: 0,
+    reserved: 1,
+    available: 3,
+  });
   db.exec("UPDATE offers SET expires=0; UPDATE jobs SET due=0");
   await accept(a, old, [409]);
   const [fresh] = await eventually(b);
+  assert.deepEqual((await metrics()).first_offer, pending.first_offer);
   const races = await Promise.all(
     Array.from({ length: 20 }, async (_, i) => {
       const res = await fetch(
@@ -122,6 +144,15 @@ test("payment, races, location, ownership, expiry, SSE and capacity", async (t) 
     }),
   );
   assert.equal(races.filter((x) => x.id).length, 1);
+  const assigned = await metrics();
+  assert.equal(assigned.queue, 0);
+  assert.deepEqual(assigned.fleet, {
+    online: 2,
+    capacity: 4,
+    assigned: 1,
+    reserved: 0,
+    available: 3,
+  });
   await status(o, a, "PICKED_UP", [403]);
   await status(o, b, "PICKED_UP");
   await status(o, c, "CANCELLED", [409]);
@@ -172,6 +203,15 @@ test("payment, races, location, ownership, expiry, SSE and capacity", async (t) 
     }),
   );
   const batch = await eventually(a, 2);
+  const full = await metrics();
+  assert.equal(full.dispatch.waiting_for_offer, 6);
+  assert.deepEqual(full.fleet, {
+    online: 1,
+    capacity: 2,
+    assigned: 0,
+    reserved: 2,
+    available: 0,
+  });
   await Promise.all(batch.map((f) => accept(a, f)));
   const { stops } = await api("riders/" + a.id + "/route", a);
   assert.equal(stops.length, 3);
@@ -187,6 +227,47 @@ test("payment, races, location, ownership, expiry, SSE and capacity", async (t) 
     2,
   );
   await Promise.all(ready.map((x) => status(x, c, "CANCELLED")));
+  const empty = await metrics();
+  assert.equal(empty.queue, 0);
+  assert.equal(empty.dispatch.oldest_ready_ms, null);
+  assert.equal(empty.fleet.available, 2);
+  await t.test(
+    "closest rider can be across the international date line",
+    async () => {
+      const {
+        riders: [far, close],
+        customers: [buyer],
+        restaurants: [shop],
+      } = await api("eval/actors", null, {
+        riders: 2,
+        customers: 1,
+        restaurants: 1,
+        near: { lat: 0, lng: 179.999 },
+        rider_capacity: 1,
+      });
+      await ping(far, { lat: 0, lng: 179.97 });
+      await ping(close, { lat: 0, lng: -179.999 });
+      const delivery = await api(
+        "orders",
+        buyer,
+        {
+          restaurant_id: shop.id,
+          total: 2500,
+          delivery_location: { lat: 0, lng: 179.99 },
+        },
+        { "idempotency-key": randomUUID() },
+      );
+      await pay(delivery);
+      await status(delivery, shop, "ACCEPTED");
+      await status(delivery, shop, "READY");
+      const [offer] = await eventually(close);
+      assert.equal(offer.order_id, delivery.id);
+      assert.equal((await offers(far)).length, 0);
+      await status(delivery, buyer, "CANCELLED");
+      assert.equal((await offers(close)).length, 0);
+      await accept(close, offer, [409]);
+    },
+  );
   db.close();
   t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
 });

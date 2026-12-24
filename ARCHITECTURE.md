@@ -32,6 +32,7 @@ The HTTP handler records READY and the database trigger enqueues the order in on
 | `history` | Order ID, status and timestamp | Append an entry at placement and each status change |
 | `jobs` | One row per queued order ID | Due time and dispatch attempt count |
 | `offers` | Offer UUID, order ID and rider ID | Reservation, expiry and acceptance state |
+| `first_offers` | One row per offered order, indexed by realm and time | Elapsed milliseconds from READY to the first reservation. Later offers leave this record unchanged. |
 
 The service enforces actor ownership and realm membership. SQLite unique indexes enforce one creation key per customer and at most one pending or accepted offer per order. See [schema and triggers](server/store.js).
 

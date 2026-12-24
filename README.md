@@ -67,6 +67,7 @@ Start with [scripts/verify.js](scripts/verify.js). It acts like a customer, rest
 | [server/orders.js](server/orders.js) | `create`, `webhook`, `status` and `accept` enforce the order rules |
 | [server/store.js](server/store.js) | Tables, indexes, triggers, transactions, ETA and delay calculations |
 | [server/worker.js](server/worker.js) | `tick` reads due jobs. `dispatch` finds a rider and reserves a slot |
+| [server/metrics.js](server/metrics.js) | Measures queue depth, available rider slots and time to first offer |
 | [server/support.js](server/support.js) | Selects `locate_order` or `explain_delay` and formats the result |
 | [public/](public/) | Dashboard layout, styles, browser simulation and map |
 | [test/api.test.js](test/api.test.js) | Two API processes compete for the same orders and riders |
@@ -106,8 +107,11 @@ See [architecture diagrams and data model](ARCHITECTURE.md) and [concurrency tra
 | 100 moving riders and 200 orders | `npm run simulate` or `npm run simulate -- 300` for a larger burst |
 | Dashboard and Swagger | `node scripts/browser.js` uses installed Edge by default |
 | Surge radius and request limits | See [worker rules](server/worker.js) and [request limits](server/main.js) |
+| Dispatch with 50,000 historical orders | `npm run benchmark` starts its own worker and temporary database |
 
-Except for `npm test`, these checks expect a running server. Wait at least 60 seconds between simulator runs so old riders go offline. The simulator speeds up delivery to release capacity. Its timing measures a local burst, not real-world delivery time or sustained production load.
+The integration suite and benchmark run independently. The other checks expect a running server. Wait at least 60 seconds between simulator runs so old riders go offline. The simulator speeds up delivery to release capacity. Its timing measures a local burst, not real-world delivery time or sustained production load.
+
+To [inspect dispatch metrics](docs/API.md#inspect-dispatch-metrics), start the server and run `npm run verify` once. Use an admin token in Swagger to see how long the test order waited for an offer.
 
 ## Troubleshooting
 
@@ -127,5 +131,6 @@ The [Render guide](docs/DEPLOYMENT.md) covers the included Blueprint, Docker set
 
 - **Development:** OpenAI Codex generated substantial backend and dashboard code from an existing scaffold, including dispatch, tracking and the simulated fleet.
 - **Authentication and validation:** Codex added request and token checks, tracking expiry handling, regression tests and API error examples.
+- **Dispatch and monitoring:** Codex profiled the queue query, optimized rider selection and added admin metrics, tests and a repeatable benchmark.
 - **Testing and documentation:** Codex wrote and ran local API, race and browser checks, helped debug failures, and prepared deployment files and guides.
 - **In the app:** A local Naive Bayes classifier chooses one of two support tools. The tools read authorized order data. No external language model receives order details.

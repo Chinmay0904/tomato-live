@@ -8,6 +8,7 @@ import { create, status, webhook, accept, pay } from "./orders.js";
 import { all, one, run, snapshot, distance } from "./store.js";
 import { ask } from "./support.js";
 import { spec } from "./openapi.js";
+import { metrics } from "./metrics.js";
 const app = Fastify({ bodyLimit: 65536, requestTimeout: 15000 });
 let heartbeat = 0;
 const worker = new Worker(new URL("./worker.js", import.meta.url));
@@ -163,14 +164,7 @@ app.get("/api/riders/:id/route", secure, async ({ actor }) => {
   return { stops };
 });
 app.post("/api/support/ask", secure, ask);
-app.get("/api/admin/metrics", secure, async () => ({
-  orders_by_status: all(
-    "SELECT status,count(*) count FROM orders WHERE realm='eval' GROUP BY status",
-  ),
-  queue: one(
-    "SELECT count(*) n FROM jobs JOIN orders USING(id) WHERE realm='eval'",
-  ).n,
-}));
+app.get("/api/admin/metrics", secure, async () => metrics(heartbeat));
 app.get("/api/admin/delays", secure, async () => ({
   delays: all(
     "SELECT id FROM orders WHERE realm='eval' AND status NOT IN ('CANCELLED','DELIVERED')",
