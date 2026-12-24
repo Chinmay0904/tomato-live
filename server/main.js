@@ -18,6 +18,9 @@ worker.on("error", (e) => {
 });
 app.setErrorHandler((e, req, res) => {
   const code = e.statusCode || 500;
+  if (code === 401 && req.routeOptions.url !== "/api/payments/webhook") {
+    res.header("WWW-Authenticate", 'Bearer realm="tomato-live"');
+  }
   if (code >= 500) console.error(e);
   res.code(code).send({
     error: { code, message: code >= 500 ? "Service unavailable" : e.message },
@@ -25,6 +28,7 @@ app.setErrorHandler((e, req, res) => {
 });
 app.setNotFoundHandler(() => check(false, "Not found", 404));
 app.removeContentTypeParser("application/json");
+app.removeContentTypeParser("text/plain");
 app.addContentTypeParser(
   "application/json",
   { parseAs: "buffer" },
@@ -61,7 +65,7 @@ app.addHook("preHandler", async (req) => {
     );
   }
 });
-const secure = { preHandler: auth };
+const secure = { onRequest: auth };
 app.get("/health", async (_, res) => {
   const ok = Date.now() - heartbeat < 5000 && !!one("SELECT 1");
   return res
@@ -186,6 +190,12 @@ app.get("/api/orders/:id/track", secure, async ({ actor, params }, reply) => {
   let prev = "",
     last = 0;
   function send() {
+    // Authentication at connection time alone cannot bound a long-lived SSE session.
+    if (Date.now() >= actor.expiresAt) {
+      clearInterval(timer);
+      stream.end();
+      return;
+    }
     if (stream.writableNeedDrain) return;
     const data = JSON.stringify(snapshot(params.id));
     if (prev !== data) {

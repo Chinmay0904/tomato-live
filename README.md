@@ -70,6 +70,7 @@ Start with [scripts/verify.js](scripts/verify.js). It acts like a customer, rest
 | [server/support.js](server/support.js) | Selects `locate_order` or `explain_delay` and formats the result |
 | [public/](public/) | Dashboard layout, styles, browser simulation and map |
 | [test/api.test.js](test/api.test.js) | Two API processes compete for the same orders and riders |
+| [test/contracts.test.js](test/contracts.test.js) | Token expiry, request validation, ownership checks, retries and payment errors |
 | [scripts/](scripts/) | Setup, API checks, simulator, browser tests and admin tokens |
 
 ## Test logins and API access
@@ -83,7 +84,7 @@ The dashboard opens without a password. For API calls, open [Swagger](http://127
 | Rider | `riders[0].token` | Send a location, check offers and accept one |
 | Admin | Run `npm run admin` on the server host | Inspect queue metrics and delayed orders |
 
-[API walkthrough](docs/API.md) includes example bodies, payment signing, role changes and SSE. For a hands-on payment example, see [scripts/client.js](scripts/client.js).
+[API walkthrough](docs/API.md) includes example bodies, payment signing, role changes and SSE. [Understand a rejected request](docs/API.md#understand-a-rejected-request) explains which errors to fix or retry. For a hands-on payment example, see [scripts/client.js](scripts/client.js).
 
 ## Three design questions
 
@@ -125,5 +126,6 @@ The [Render guide](docs/DEPLOYMENT.md) covers the included Blueprint, Docker set
 ## AI usage log
 
 - **Development:** OpenAI Codex generated substantial backend and dashboard code from an existing scaffold, including dispatch, tracking and the simulated fleet.
+- **Authentication and validation:** Codex added request and token checks, tracking expiry handling, regression tests and API error examples.
 - **Testing and documentation:** Codex wrote and ran local API, race and browser checks, helped debug failures, and prepared deployment files and guides.
 - **In the app:** A local Naive Bayes classifier chooses one of two support tools. The tools read authorized order data. No external language model receives order details.

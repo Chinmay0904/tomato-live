@@ -4,7 +4,7 @@ export const spec = {
     title: "Tomato Live",
     version: "1.0.0",
     description:
-      "Create evaluation actors, then use Authorize with their JWT. Amounts are integer minor units. See README for webhook signing.",
+      "Use POST /api/eval/actors and paste one actor's JWT into Authorize. Tokens expire in 12 hours. After a database reset, create fresh actors. Send JSON objects up to 64 KiB. Amounts are integer minor units.",
   },
   components: {
     securitySchemes: {
@@ -25,6 +25,14 @@ function schema(example) {
       ),
     };
   return { type: typeof example, example };
+}
+function failure(code, message) {
+  return {
+    description: message,
+    content: {
+      "application/json": { schema: schema({ error: { code, message } }) },
+    },
+  };
 }
 function route(path, summary, body, response, header, open = false) {
   const parameters = Array.from(path.matchAll(/{(\w+)}/g), (m) => ({
@@ -54,6 +62,30 @@ function route(path, summary, body, response, header, open = false) {
           }
         : {}),
       responses: {
+        ...(!open
+          ? {
+              401: failure(401, "Invalid or inactive session"),
+              403: failure(403, "Forbidden"),
+            }
+          : {}),
+        ...(body
+          ? {
+              400: failure(400, "Invalid request"),
+              413: failure(413, "Request body is too large"),
+              415: failure(415, "Unsupported media type"),
+            }
+          : {}),
+        ...(path === "payments/webhook"
+          ? { 401: failure(401, "Invalid or stale signature") }
+          : {}),
+        ...([
+          "orders",
+          "orders/{id}/status",
+          "payments/webhook",
+          "riders/{id}/offers/{offerId}/accept",
+        ].includes(path)
+          ? { 409: failure(409, "Conflict with existing state") }
+          : {}),
         200: {
           description: "Success",
           content: {
@@ -69,11 +101,26 @@ function route(path, summary, body, response, header, open = false) {
               },
             }
           : {}),
+        429: failure(429, "Rate limit exceeded"),
         default: {
-          description: "Request failed",
+          description:
+            "Other request errors, including missing records and server failures",
           content: {
             "application/json": {
-              schema: schema({ error: { code: 409, message: "Conflict" } }),
+              schema: {
+                type: "object",
+                required: ["error"],
+                properties: {
+                  error: {
+                    type: "object",
+                    required: ["code", "message"],
+                    properties: {
+                      code: { type: "integer" },
+                      message: { type: "string" },
+                    },
+                  },
+                },
+              },
             },
           },
         },

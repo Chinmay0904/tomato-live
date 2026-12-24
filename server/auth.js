@@ -14,6 +14,7 @@ if (!key || key.startsWith("replace-with")) {
 }
 if (key.length < 32) throw Error("JWT_SECRET must be at least 32 bytes");
 const secret = Buffer.from(key);
+const roles = ["RIDER", "CUSTOMER", "RESTAURANT"];
 export function check(ok, message = "Invalid request", statusCode = 400) {
   if (!ok) throw Object.assign(Error(message), { statusCode });
 }
@@ -25,17 +26,33 @@ export const token = (id, role) =>
     .setExpirationTime("12h")
     .sign(secret);
 export async function auth(req) {
+  const bearer = req.headers.authorization?.match(/^Bearer +([^\s]+)$/i);
+  check(bearer, "Valid bearer token required", 401);
+  let claims;
   try {
-    const { payload } = await jwtVerify(
-      req.headers.authorization.match(/^Bearer (.+)$/i)[1],
-      secret,
-      { algorithms: ["HS256"] },
-    );
-    req.actor = { id: payload.sub, role: payload.role };
+    const { payload } = await jwtVerify(bearer[1], secret, {
+      algorithms: ["HS256"],
+      requiredClaims: ["sub", "role", "exp"],
+    });
+    claims = payload;
   } catch {
     check(false, "Valid bearer token required", 401);
   }
-  const { id, role } = req.actor;
+  const { sub: id, role, exp } = claims;
+  check(
+    typeof id === "string" && id.trim() && Number.isSafeInteger(exp),
+    "Invalid token claims",
+    401,
+  );
+  // Admin tokens come from scripts/admin.js. Other identities must still
+  // exist in the current database, even if the signing key survived a reset.
+  const active =
+    role === "ADMIN"
+      ? id === "ops"
+      : roles.includes(role) &&
+        one("SELECT 1 FROM actors WHERE id=? AND role=?", id, role);
+  check(active, "Invalid or inactive session", 401);
+  req.actor = { id, role, expiresAt: exp * 1000 };
   const route = req.routeOptions.url;
   if (route.startsWith("/api/riders/"))
     check(role === "RIDER" && req.params.id === id, "Wrong rider", 403);
@@ -63,21 +80,28 @@ export function coords(p) {
   return p;
 }
 export async function actors(b, realm = "eval") {
-  const { lat, lng } = coords(b.near ?? { lat: 12.9716, lng: 77.5946 });
-  const capacity = b.rider_capacity ?? 2;
+  const {
+    near = { lat: 12.9716, lng: 77.5946 },
+    rider_capacity: capacity = 2,
+  } = b;
+  const { lat, lng } = coords(near);
   check(
     Number.isInteger(capacity) && capacity >= 1 && capacity <= 100,
     "Invalid capacity",
   );
+  // Validate every count before taking the shared database write lock.
+  const groups = roles.map((role) => {
+    const key = role.toLowerCase() + "s";
+    const count = b[key] === undefined ? 0 : b[key];
+    check(
+      Number.isInteger(count) && count >= 0 && count <= 1000,
+      key + " must be an integer between 0 and 1000",
+    );
+    return { role, key, count };
+  });
   const result = {};
   transaction(() => {
-    for (const role of ["RIDER", "CUSTOMER", "RESTAURANT"]) {
-      const k = role.toLowerCase() + "s",
-        count = b[k] ?? 0;
-      check(
-        Number.isInteger(count) && count >= 0 && count <= 1000,
-        "Invalid actor count",
-      );
+    for (const { role, key: k, count } of groups) {
       result[k] = Array.from({ length: count }, (_, i) => {
         const id = randomUUID(),
           p =

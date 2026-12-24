@@ -250,6 +250,14 @@ async function track(
         headers: { Authorization: "Bearer " + viewer.token },
         signal,
       });
+      if ([401, 403, 404].includes(response.status)) {
+        disconnected(
+          response.status === 401
+            ? "Session expired. Open Track order with a fresh token."
+            : "Order unavailable for this account.",
+        );
+        return;
+      }
       if (!response.ok) throw Error("Tracking unavailable");
       const reader = response.body
         .pipeThrough(new TextDecoderStream())
@@ -557,7 +565,7 @@ $("#lookup").onclick = () => {
         controller.signal,
         viewer,
         show,
-        () => (status.textContent = "Reconnecting…"),
+        (message) => (status.textContent = message || "Reconnecting…"),
       );
       $("#reason").onclick = async () => {
         try {

@@ -13,13 +13,14 @@ import {
   offline,
   riderLoad,
 } from "./store.js";
-function canonical(v) {
-  if (Array.isArray(v)) return v.map(canonical);
+function canonical(v, depth = 0) {
+  check(depth <= 32, "Order body exceeds 32 levels of nesting");
+  if (Array.isArray(v)) return v.map((item) => canonical(item, depth + 1));
   if (v && typeof v === "object")
     return Object.fromEntries(
       Object.keys(v)
         .sort()
-        .map((k) => [k, canonical(v[k])]),
+        .map((k) => [k, canonical(v[k], depth + 1)]),
     );
   return v;
 }
@@ -27,6 +28,10 @@ export function create({ actor, body: b, headers }, reply) {
   check(actor.role === "CUSTOMER", "Customer only", 403);
   const key = headers["idempotency-key"];
   check(key?.trim() && key.length <= 200, "Idempotency-Key required (max 200)");
+  check(
+    typeof b.restaurant_id === "string" && b.restaurant_id.trim(),
+    "restaurant_id is required",
+  );
   const { lat, lng } = coords(
     b.delivery_location ??
       b.dropoff ??
@@ -44,17 +49,15 @@ export function create({ actor, body: b, headers }, reply) {
           price > 0 &&
           Number.isSafeInteger(q) &&
           q > 0,
-        "Invalid item",
+        "Each item needs a positive integer price and quantity",
       );
       return s + price * q;
     }, 0);
     check(b.total === undefined || b.total === total, "Total mismatch");
   }
   check(
-    Number.isSafeInteger(total) &&
-      total > 0 &&
-      typeof b.restaurant_id === "string",
-    "Invalid total or restaurant",
+    Number.isSafeInteger(total) && total > 0,
+    "total must be a positive integer in minor units",
   );
   const hash = createHash("sha256")
     .update(JSON.stringify(canonical(b)))
@@ -183,10 +186,12 @@ export function accept({ actor, params }) {
 export function pay(id, order, amount) {
   check(
     typeof id === "string" &&
-      id.length > 0 &&
+      id.trim() &&
       id.length <= 200 &&
       typeof order === "string" &&
-      Number.isSafeInteger(amount),
+      order.trim() &&
+      Number.isSafeInteger(amount) &&
+      amount > 0,
     "Invalid payment",
   );
   return transaction(() => {

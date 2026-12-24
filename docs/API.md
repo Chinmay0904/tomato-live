@@ -2,6 +2,25 @@
 
 Use `Content-Type: application/json`. Protected routes require `Authorization: Bearer <token>`. Evaluation JWTs expire in 12 hours. Run `npm run admin` on the server host to generate an admin JWT with the same signing key. Errors have the shape `{"error":{"code":409,"message":"Payment closed"}}`.
 
+## Understand a rejected request
+
+| HTTP status | Example | What the client can do |
+| --- | --- | --- |
+| 400 Bad Request | A negative item quantity or missing idempotency key | Fix the body or header. A rejected creation does not reserve the key. |
+| 401 Unauthorized | An expired JWT, a user lost in a database reset, or an invalid webhook signature | Obtain fresh credentials or check the provider signature and timestamp. |
+| 403 Forbidden | A customer asks about another customer's order | Use the account that owns the order. |
+| 404 Not Found | An unknown restaurant or order ID | Check the ID against the current deployment. |
+| 409 Conflict | An unpaid order, expired offer or changed payload under an existing key | Read the latest state. Retry the original creation unchanged or use a new key for a different order. |
+| 413 Content Too Large | A body larger than 64 KiB | Send a smaller request. |
+| 415 Unsupported Media Type | JSON sent as `text/plain` | Set `Content-Type: application/json`. |
+| 429 Too Many Requests | The per-IP request budget is exhausted | Back off before retrying. |
+
+**Example.** A customer places an order but the network drops before the response arrives. Retrying with the same key and equivalent JSON returns the same order ID, even if object fields appear in another order. The key belongs to that customer. Another customer can use the same string without gaining access to the first order.
+
+**Authentication and access.** The server verifies the JWT signature, subject (`sub`), role and expiry (`exp`). For a customer, restaurant or rider it also looks up the ID and role in the current database. This costs one indexed read per protected request and prevents stale sessions after a database reset. The order handler then checks ownership. An open SSE stream checks expiry before each snapshot and closes when the token expires. Reconnect using fresh credentials.
+
+Run `node --test test/contracts.test.js` to try these cases locally. The tests create their own temporary database, server and test keys.
+
 ## 1. Seed actors
 
 `POST /api/eval/actors` is available when `ENABLE_EVAL_ENDPOINT=true`.
@@ -11,6 +30,8 @@ Use `Content-Type: application/json`. Protected routes require `Authorization: B
 ```
 
 The response has arrays named `riders`, `restaurants` and `customers`. Each entry has an ID and token. Riders also have capacity. Restaurants are at the requested point. Riders come online with their first ping.
+
+Counts must be integers from 0 through 1,000. Rider capacity must be an integer from 1 through 100. Omitted counts default to zero and omitted capacity defaults to two. Explicit `null` values are invalid. Latitude must be a number between −90 and 90 and longitude between −180 and 180.
 
 ## 2. Place and pay
 
