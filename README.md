@@ -1,5 +1,7 @@
 # Tomato Live
 
+[Live dashboard](https://tomato-live-naip.onrender.com/) · [Live API docs](https://tomato-live-naip.onrender.com/docs) · [Worker health](https://tomato-live-naip.onrender.com/health)
+
 Tomato Live answers a delivery question: **when a restaurant says the food is ready, which rider should get the order?** It offers the job to a nearby rider with space, gives them 30 seconds to respond, and lets the customer follow the delivery with a live ETA.
 
 The backend runs on Node.js and Fastify. SQLite stores orders, rider locations and the dispatch queue. A worker thread handles dispatch while the API continues serving requests. The included dashboard simulates restaurants, riders and customers.
@@ -43,6 +45,8 @@ Look for **All checks passed**. This creates test users, places and pays for an 
 
 On the dashboard, choose **New order**, select a restaurant and delivery area, then choose **Create order**. The demo handles payment and restaurant acceptance. Choose **Mark ready** to start dispatch. Open **Order details** to advance the delivery or **Ask support** to see what the backend knows.
 
+Select an **On the way** order to see the rider move. The card above the map shows straight-line distance to the current stop and an estimated delivery time. Ask **Where is my order?**, then **Why is it late?** in the same dialog. Each answer reads the latest data for that order. The conversation lasts for the current dialog only.
+
 | Step | What happens |
 | --- | --- |
 | 1. PLACED | The customer submits an order with an `Idempotency-Key`. Retrying the same request with that key returns the existing order. |
@@ -63,6 +67,7 @@ Start with [scripts/verify.js](scripts/verify.js). It acts like a customer, rest
 | File or folder | What to look for |
 | --- | --- |
 | [server/main.js](server/main.js) | Fastify routes, worker startup, dashboard files and the SSE stream |
+| [server/tracking.js](server/tracking.js) | Shares one polling timer across viewers of the same order, checks token expiry and closes finished streams |
 | [server/auth.js](server/auth.js) | Test actors, JWTs, role checks and order ownership |
 | [server/orders.js](server/orders.js) | `create`, `webhook`, `status` and `accept` enforce the order rules |
 | [server/store.js](server/store.js) | Tables, indexes, triggers, transactions, ETA and delay calculations |
@@ -132,5 +137,6 @@ The [Render guide](docs/DEPLOYMENT.md) covers the included Blueprint, Docker set
 - **Development:** OpenAI Codex generated substantial backend and dashboard code from an existing scaffold, including dispatch, tracking and the simulated fleet.
 - **Authentication and validation:** Codex added request and token checks, tracking expiry handling, regression tests and API error examples.
 - **Dispatch and monitoring:** Codex profiled the queue query, optimized rider selection and added admin metrics, tests and a repeatable benchmark.
+- **Tracking and support:** Codex implemented shared tracking updates, distance and freshness indicators, support follow-ups and tests for stale GPS and disconnected viewers.
 - **Testing and documentation:** Codex wrote and ran local API, race and browser checks, helped debug failures, and prepared deployment files and guides.
 - **In the app:** A local Naive Bayes classifier chooses one of two support tools. The tools read authorized order data. No external language model receives order details.

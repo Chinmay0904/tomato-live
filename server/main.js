@@ -9,6 +9,8 @@ import { all, one, run, snapshot, distance } from "./store.js";
 import { ask } from "./support.js";
 import { spec } from "./openapi.js";
 import { metrics } from "./metrics.js";
+import { createTracker } from "./tracking.js";
+const subscribe = createTracker(snapshot);
 const app = Fastify({ bodyLimit: 65536, requestTimeout: 15000 });
 let heartbeat = 0;
 const worker = new Worker(new URL("./worker.js", import.meta.url));
@@ -181,29 +183,7 @@ app.get("/api/orders/:id/track", secure, async ({ actor, params }, reply) => {
     "Cache-Control": "no-cache, no-transform",
     "X-Accel-Buffering": "no",
   });
-  let prev = "",
-    last = 0;
-  function send() {
-    // Authentication at connection time alone cannot bound a long-lived SSE session.
-    if (Date.now() >= actor.expiresAt) {
-      clearInterval(timer);
-      stream.end();
-      return;
-    }
-    if (stream.writableNeedDrain) return;
-    const data = JSON.stringify(snapshot(params.id));
-    if (prev !== data) {
-      stream.write("data: " + data + "\n\n");
-      prev = data;
-      last = Date.now();
-    } else if (Date.now() - last > 15000) {
-      stream.write(": heartbeat\n\n");
-      last = Date.now();
-    }
-  }
-  const timer = setInterval(send, 500);
-  stream.on("close", () => clearInterval(timer));
-  send();
+  subscribe(params.id, stream, actor.expiresAt);
 });
 app.get("/openapi.json", async () => spec);
 function asset(path, file, type) {

@@ -14,6 +14,18 @@ export const spec = {
   paths: {},
 };
 const point = { lat: 12.9716, lng: 77.5946 };
+const nullable = new Set([
+  "next_stop",
+  "distance_to_stop_m",
+  "last_ping_at",
+  "delay_reason",
+  "rider_location",
+  "rider_id",
+  "eta_seconds",
+  "p50_ms",
+  "p95_ms",
+  "oldest_ready_ms",
+]);
 function schema(example) {
   if (Array.isArray(example))
     return { type: "array", items: schema(example[0]) };
@@ -21,7 +33,10 @@ function schema(example) {
     return {
       type: "object",
       properties: Object.fromEntries(
-        Object.entries(example).map(([k, v]) => [k, schema(v)]),
+        Object.entries(example).map(([k, v]) => [
+          k,
+          nullable.has(k) ? { ...schema(v), nullable: true } : schema(v),
+        ]),
       ),
     };
   return { type: typeof example, example };
@@ -129,16 +144,18 @@ function route(path, summary, body, response, header, open = false) {
   };
 }
 const actor = { id: "uuid", token: "JWT" },
+  leg = { next_stop: "DROP_OFF", distance_to_stop_m: 1100 },
   order = {
     id: "uuid",
     total: 35000,
-    status: "PLACED",
+    status: "PICKED_UP",
     customer_id: "uuid",
     restaurant_id: "uuid",
     rider_id: "uuid",
     delivery_location: point,
-    payment_status: "PENDING",
+    payment_status: "SUCCEEDED",
     eta_seconds: 900,
+    ...leg,
   };
 route(
   "eval/actors",
@@ -160,10 +177,17 @@ route(
   "Idempotency-Key",
 );
 route("orders/{id}", "Get order and history", null, order);
-route("orders/{id}/track", "Stream order snapshots over SSE", null, {
-  ...order,
-  rider_location: point,
-});
+route(
+  "orders/{id}/track",
+  "Stream snapshots over SSE until delivery, cancellation or JWT expiry",
+  null,
+  {
+    ...order,
+    status: "PICKED_UP",
+    payment_status: "SUCCEEDED",
+    rider_location: { ...point, online: true, seen: 1800000000000 },
+  },
+);
 route(
   "orders/{id}/status",
   "Restaurant • ACCEPTED, READY | Rider • PICKED_UP, DELIVERED | Cancel • CANCELLED",
@@ -201,7 +225,17 @@ route(
   "support/ask",
   "Ask about progress or delays",
   { order_id: "uuid", question: "Where is my order?" },
-  { answer: "Your order is placed.", status: "PLACED" },
+  {
+    answer: "The rider picked up your order.",
+    status: "PICKED_UP",
+    tool: "locate_order",
+    source: "live_order_data",
+    order_id: "uuid",
+    eta_seconds: 210,
+    ...leg,
+    last_ping_at: "2026-12-26T09:00:00.000Z",
+    delay_reason: "LONG_TRANSIT",
+  },
 );
 route(
   "admin/metrics",
@@ -222,13 +256,6 @@ route(
     first_offer: { samples: 1, p50_ms: 104, p95_ms: 104 },
   },
 );
-const metricsSchema =
-  spec.paths["/api/admin/metrics"].get.responses[200].content[
-    "application/json"
-  ].schema.properties;
-metricsSchema.dispatch.properties.oldest_ready_ms.nullable = true;
-metricsSchema.first_offer.properties.p50_ms.nullable = true;
-metricsSchema.first_offer.properties.p95_ms.nullable = true;
 route("admin/delays", "Admin • Delay classification", null, {
   delays: [order],
 });

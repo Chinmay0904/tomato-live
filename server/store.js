@@ -84,10 +84,13 @@ export function snapshot(id) {
   const now = Date.now(),
     done = ["DELIVERED", "CANCELLED"].includes(o.status);
   const online = rider && rider.seen > now - offline;
+  const nextStop =
+    done || !online ? null : o.status === "PICKED_UP" ? "DROP_OFF" : "PICKUP";
+  const legKm = nextStop
+    ? distance(rider, nextStop === "PICKUP" ? pickup : o)
+    : null;
   const km =
-    o.status === "PICKED_UP"
-      ? distance(rider, o)
-      : distance(pickup, o) + (rider ? distance(rider, pickup) : 0);
+    o.status === "PICKED_UP" ? legKm : distance(pickup, o) + (legKm ?? 0);
   const eta =
     done || (rider && !online)
       ? null
@@ -121,6 +124,8 @@ export function snapshot(id) {
     delivery_location: { lat, lng },
     pickup,
     rider_location: done || !rider ? null : { ...rider, online },
+    next_stop: nextStop,
+    distance_to_stop_m: legKm === null ? null : Math.round(legKm * 1000),
     eta_seconds: eta,
     delay_reason,
   };

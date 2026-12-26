@@ -60,6 +60,20 @@ const eta = (o) =>
   o.eta_seconds == null
     ? "—"
     : Math.max(1, Math.ceil(o.eta_seconds / 60)) + " min";
+function leg(o) {
+  if (!live(o)) return "Tracking ended";
+  if (o.rider_location?.online === false) return "GPS offline · ETA paused";
+  if (o.distance_to_stop_m == null)
+    return o.status === "READY" ? "Waiting for a rider" : labels[o.status];
+  const meters = o.distance_to_stop_m;
+  const range =
+    meters < 100
+      ? "<100 m"
+      : meters < 1000
+        ? meters + " m"
+        : (meters / 1000).toFixed(1) + " km";
+  return range + " to " + (o.next_stop === "PICKUP" ? "pickup" : "drop-off");
+}
 function notice(text) {
   $("#toast").textContent = text;
   $("#toast").hidden = false;
@@ -244,7 +258,7 @@ async function track(
   update = render,
   disconnected = () => {},
 ) {
-  while (!signal.aborted)
+  while (!signal.aborted && live(o))
     try {
       const response = await fetch("/api/orders/" + o.id + "/track", {
         headers: { Authorization: "Bearer " + viewer.token },
@@ -272,13 +286,25 @@ async function track(
         for (const event of events)
           if (event.startsWith("data: ")) {
             const data = JSON.parse(event.slice(6));
-            if (data.updated_at >= o.updated_at) {
+            if (
+              !signal.aborted &&
+              data.updated_at >= o.updated_at &&
+              !(
+                data.updated_at === o.updated_at &&
+                data.rider_location &&
+                data.rider_location.seen < o.rider_location?.seen
+              )
+            ) {
               Object.assign(o, data);
               update();
+              if (!live(o)) {
+                await reader.cancel();
+                return;
+              }
             }
           }
       }
-      if (!signal.aborted) throw Error("Stream closed");
+      if (!signal.aborted && live(o)) throw Error("Stream closed");
     } catch {
       if (!signal.aborted) disconnected();
       if (!signal.aborted) await new Promise((r) => setTimeout(r, 2000));
@@ -454,12 +480,17 @@ function render() {
   if (!current) return;
   $("#trip").hidden = false;
   $("#trip").innerHTML =
-    icon("bike") +
-    (rider(current)?.name || labels[current.status]) +
-    " <b>" +
-    (live(current) ? eta(current) : labels[current.status]) +
-    "</b>" +
+    icon(current.rider_location ? "bike" : "store") +
+    "<span><strong></strong><small></small></span>" +
+    (current.eta_seconds == null ? "" : "<b>" + eta(current) + "</b>") +
     icon("chevron-right");
+  $("#trip strong").textContent =
+    (live(current) && rider(current)?.name) || food[current.shop][0];
+  $("#trip small").textContent = live(current)
+    ? leg(current)
+    : labels[current.status];
+  $("#trip").title =
+    "Distance is measured in a straight line. Open order details.";
   draw(current, riders);
   $("#detail").innerHTML =
     '<article class="split"><div><h2>#TMT-' +
@@ -525,6 +556,7 @@ $("#lookup").onclick = () => {
     const id = encodeURIComponent($("#oid").value.trim());
     const feedback = $("#feedback");
     feedback.textContent = "Checking access…";
+    e.currentTarget.querySelector("button").disabled = true;
     try {
       const o = await api("orders/" + id, viewer);
       if (controller.signal.aborted) return;
@@ -539,8 +571,8 @@ $("#lookup").onclick = () => {
           labels[o.status] +
           '</h2><span class="pill ' +
           o.status +
-          '">ETA ' +
-          eta(o) +
+          '">' +
+          (live(o) ? "ETA " + eta(o) : "Tracking ended") +
           "</span></div>" +
           timeline(o) +
           "<p>Payment · " +
@@ -551,15 +583,27 @@ $("#lookup").onclick = () => {
           (loc
             ? (loc.online ? "Last ping" : "Offline") +
               " · " +
+              new Date(loc.seen).toLocaleTimeString() +
+              "<br>" +
               loc.lat.toFixed(5) +
               ", " +
               loc.lng.toFixed(5)
             : "") +
           "</p>";
-        status.textContent = "Connected · " + new Date().toLocaleTimeString();
+        if (loc) {
+          const distance = document.createElement("strong");
+          distance.textContent =
+            leg(o) + (loc.online ? " · straight line" : "");
+          $("#snapshot").append(distance);
+        }
+        $("#reason").hidden = !live(o);
+        if (!live(o)) reason.textContent = "";
+        status.textContent = live(o)
+          ? "Connected · " + new Date().toLocaleTimeString()
+          : "Final status received";
       };
       show();
-      status.textContent = "Opening live stream…";
+      if (live(o)) status.textContent = "Opening live stream…";
       track(
         o,
         controller.signal,
@@ -569,18 +613,20 @@ $("#lookup").onclick = () => {
       );
       $("#reason").onclick = async () => {
         try {
-          reason.textContent = (
+          const response = (
             await api("support/ask", viewer, {
               order_id: o.id,
               question: "Why is it late?",
             })
           ).answer;
+          if (live(o)) reason.textContent = response;
         } catch (e) {
           reason.textContent = e.message;
         }
       };
     } catch (err) {
       feedback.textContent = err.message;
+      if (feedback.isConnected) $("form button").disabled = false;
     }
   };
 };
@@ -639,25 +685,76 @@ function details() {
 function support() {
   const o = current;
   modal(
-    "Support · #TMT-" + o.num,
-    '<button class="option">Where is my order?</button><button class="option">Why is it late?</button><form><input aria-label="Question" required maxlength="500" placeholder="Ask about this delivery"><button class="primary">Ask support</button></form><p id="answer" role="status"></p>',
+    "Order support",
+    '<div class="supportOrder"><span class="food" style="background:' +
+      food[o.shop][2] +
+      '">' +
+      food[o.shop][1] +
+      "</span><div><strong>" +
+      food[o.shop][0] +
+      "</strong><small>#TMT-" +
+      o.num +
+      " · " +
+      areas[o.area] +
+      '</small></div><span class="pill ' +
+      o.status +
+      '">' +
+      labels[o.status] +
+      "</span></div>" +
+      '<div id="answer" role="log" aria-label="Support messages"></div>' +
+      '<div class="prompts"><button class="option">Where is my order?</button><button class="option">Why is it late?</button></div>' +
+      '<form class="composer"><input aria-label="Question" required maxlength="500" placeholder="Ask about this delivery"><button class="primary" aria-label="Send question">' +
+      icon("arrow-right") +
+      "</button></form>",
   );
+  const chat = $("#answer"),
+    form = $(".composer"),
+    input = form.querySelector("input");
+  const controls = document.querySelectorAll(
+    ".prompts button,.composer button",
+  );
+  function message(text, style) {
+    const bubble = document.createElement("div");
+    bubble.className = style;
+    bubble.textContent = text;
+    chat.append(bubble);
+    chat.scrollTop = chat.scrollHeight;
+    return bubble;
+  }
   async function ask(question) {
-    const answer = $("#answer");
+    const q = question.trim();
+    if (!q || controls[0].disabled) return;
+    controls.forEach((el) => (el.disabled = true));
+    input.value = "";
+    message(q, "question");
+    const bubble = message("Checking your order…", "response");
     try {
-      answer.textContent = (
-        await api("support/ask", customer, { order_id: o.id, question })
-      ).answer;
+      const data = await api("support/ask", customer, {
+        order_id: o.id,
+        question: q,
+      });
+      bubble.textContent = data.answer;
+      const source = document.createElement("small");
+      source.textContent = "Order data · " + new Date().toLocaleTimeString();
+      bubble.append(source);
+      if (chat.isConnected) {
+        const pill = $(".supportOrder .pill");
+        pill.className = "pill " + data.status;
+        pill.textContent = labels[data.status];
+      }
     } catch (e) {
-      answer.textContent = e.message;
+      bubble.textContent = e.message;
+    } finally {
+      controls.forEach((el) => (el.disabled = false));
+      chat.scrollTop = chat.scrollHeight;
     }
   }
   document
-    .querySelectorAll(".option")
+    .querySelectorAll(".prompts .option")
     .forEach((b) => (b.onclick = () => ask(b.textContent)));
-  $("form").onsubmit = (e) => {
+  form.onsubmit = (e) => {
     e.preventDefault();
-    ask($("form input").value);
+    ask(input.value);
   };
 }
 function showRider(i) {

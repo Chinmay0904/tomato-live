@@ -886,3 +886,139 @@ form button,
     animation: none;
   }
 }
+#trip {
+  height: auto;
+  min-height: 54px;
+  text-align: left;
+  padding: 9px 12px;
+  border-radius: 12px;
+}
+#trip .i:first-child {
+  background: #eaf1ff;
+  width: 32px;
+  height: 32px;
+  padding: 6px;
+  border-radius: 50%;
+}
+#trip strong,
+#trip small,
+.supportOrder small,
+.response small {
+  display: block;
+}
+#trip small,
+.supportOrder small,
+.response small {
+  margin-top: 4px;
+  color: #627083;
+  font-weight: 550;
+  font-size: 11px;
+}
+#trip b {
+  font-size: 13px;
+}
+#map .marker.stale {
+  animation: none;
+  background: #788493;
+  box-shadow: 0 0 0 4px #75829924;
+}
+.supportOrder {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line);
+}
+.supportOrder .pill {
+  margin-left: auto;
+}
+#answer {
+  max-height: 36vh;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  scrollbar-width: thin;
+}
+#answer:empty:before {
+  content: "Ask about your order’s location, ETA or any delay. Answers use the latest order data.";
+  font-size: 13px;
+  color: #5b6778;
+  line-height: 1.6;
+}
+#answer:not(:empty),
+#answer:empty:before {
+  padding: 16px 0;
+}
+.question,
+.response {
+  font-size: 13px;
+  line-height: 1.6;
+  max-width: 90%;
+  padding: 11px 14px;
+  overflow-wrap: anywhere;
+}
+.question {
+  align-self: flex-end;
+  background: #ffede9;
+  color: #942719;
+  border-radius: 15px 15px 3px 15px;
+}
+.response {
+  align-self: flex-start;
+  background: #f2f5fa;
+  border-radius: 15px 15px 15px 3px;
+}
+.prompts,
+.composer {
+  display: flex;
+  gap: 8px;
+}
+.prompts .option {
+  font-size: 12px;
+  height: auto;
+  padding: 9px 11px;
+  color: #b32c23;
+  border-color: #ffd3cc;
+  border-radius: 20px;
+  width: auto;
+  margin: 0;
+}
+.composer {
+  margin-top: 16px;
+}
+.composer input,
+.composer button {
+  margin: 0;
+}
+.composer button {
+  width: 44px;
+  padding: 0;
+  flex: none;
+}
+@media (max-width: 580px) {
+  #trip {
+    min-height: 40px;
+    padding: 5px 8px;
+    gap: 6px;
+  }
+  #trip .i:first-child {
+    display: none;
+  }
+  #trip b,
+  #trip small {
+    font-size: 10px;
+  }
+  .prompts .option {
+    font-size: 11px;
+    padding: 8px;
+  }
+  .supportOrder {
+    gap: 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .marker {
+    transition: none;
+  }
+}

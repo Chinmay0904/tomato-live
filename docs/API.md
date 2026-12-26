@@ -82,6 +82,16 @@ curl -N -H "Authorization: Bearer $CUSTOMER_TOKEN" \
 
 SSE sends a JSON snapshot immediately, then changed snapshots at 500 ms sampling intervals with 15-second heartbeat comments. Reconnect to get the latest state. The dashboard uses streaming fetch so JWTs stay out of query strings. ETA uses great-circle distance, a 1.3 road multiplier, 25 km/h and stage-specific allowances. An offline assigned rider or a closed order has a null ETA.
 
+Tracking ends after the final DELIVERED or CANCELLED snapshot. Reconnect for active orders with a fresh token after expiry. Viewers of the same order share one polling timer per API process.
+
+| Field | Meaning |
+| --- | --- |
+| `next_stop` | PICKUP before collection, DROP_OFF after pickup. Applies to this order only, without accounting for other batched stops. |
+| `distance_to_stop_m` | Straight-line distance in meters from the last fresh ping. Road distance may be longer. |
+| `rider_location.seen` | Server receipt time of the last ping in Unix milliseconds. The support response exposes this as `last_ping_at` in ISO format. |
+
+When a rider goes silent for 60 seconds, the last position is marked offline and the stop, distance and ETA become null. A fresh ping restores them. Completed orders no longer expose rider coordinates.
+
 `POST /api/support/ask` accepts `{"order_id":"<id>","question":"Why is it late?"}`. A small local Naive Bayes classifier selects `locate_order` or `explain_delay`. The selected tool reads authorized order data. A template renders status and ETA. Delay rules use timestamps and rider freshness. The service reports when no reason is confirmed. This is a two-intent model, not a general chatbot.
 
 Admin JWTs can access `GET /api/admin/metrics` and `GET /api/admin/delays`. See [dispatch and scaling notes](CONCURRENCY.md) for race guarantees, batching, surge and limits.

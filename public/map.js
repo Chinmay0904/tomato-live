@@ -197,30 +197,53 @@ function marker(p, kind, label, css, id) {
     "</button>"
   );
 }
+let routeId;
 export function draw(o, riders) {
-  const pickup = xy(o.pickup).map(Math.round),
-    end = xy(o.delivery_location).map(Math.round);
-  const points = route(pickup, end).join(" ");
-  $("#path").innerHTML =
-    '<polyline points="' +
-    points +
-    '" fill="none" stroke="white" stroke-width="10" stroke-linejoin="round"/><polyline points="' +
-    points +
-    '" fill="none" stroke="#f44132" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>';
-  $("#pins").innerHTML =
-    marker(pickup, "store", "Restaurant", "pin", "shop") +
-    marker(end, "house", "Customer", "pin end", "home") +
-    riders
-      .map((r, i) =>
-        marker(
-          r.id === o.rider_id && o.rider_location ? xy(o.rider_location) : r.p,
-          "bike",
-          r.name,
-          r.id === o.rider_id ? "selected" : "",
-          i,
-        ),
-      )
-      .join("");
+  const pins = $("#pins");
+  if (routeId !== o.id) {
+    routeId = o.id;
+    const pickup = xy(o.pickup).map(Math.round),
+      end = xy(o.delivery_location).map(Math.round);
+    const points = route(pickup, end).join(" ");
+    $("#path").innerHTML =
+      '<polyline points="' +
+      points +
+      '" fill="none" stroke="white" stroke-width="10" stroke-linejoin="round"/><polyline points="' +
+      points +
+      '" fill="none" stroke="#f44132" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>';
+    pins.innerHTML =
+      marker(pickup, "store", "Restaurant", "pin", "shop") +
+      marker(end, "house", "Customer", "pin end", "home") +
+      riders
+        .map((r, i) =>
+          marker(
+            r.id === o.rider_id && o.rider_location
+              ? xy(o.rider_location)
+              : r.p,
+            "bike",
+            r.name,
+            r.id === o.rider_id ? "selected" : "",
+            i,
+          ),
+        )
+        .join("");
+  }
+  riders.forEach((r, i) => {
+    const marker = pins.children[i + 2];
+    const assigned = o.rider_id === r.id && !!o.rider_location;
+    const p = assigned ? xy(o.rider_location) : r.p;
+    marker.style.left = p[0] / 9 + "%";
+    marker.style.top = p[1] / 5.3 + "%";
+    marker.classList.toggle("selected", assigned);
+    const offline = assigned
+      ? !o.rider_location.online
+      : Date.now() - r.ack >= 60000;
+    marker.classList.toggle("stale", offline);
+    marker.title = r.name + (offline ? " · Last known position" : "");
+  });
+  $("#path").style.opacity = ["CANCELLED", "DELIVERED"].includes(o.status)
+    ? ".25"
+    : "1";
 }
 let scale = 1,
   x = 0,
@@ -239,9 +262,22 @@ $("#plus").onclick = () => zoom(0.35);
 $("#minus").onclick = () => zoom(-0.35);
 $("#center").onclick = () => zoom(-3);
 $("#expand").onclick = () => {
-  $("#fleet").classList.toggle("full");
+  const full = $("#fleet").classList.toggle("full");
+  $("#expand").setAttribute(
+    "aria-label",
+    full ? "Exit expanded map" : "Expand map",
+  );
+  $("#expand").innerHTML = icon(full ? "x" : "maximize-2");
   zoom(-3);
 };
+document.addEventListener("keydown", (e) => {
+  if (
+    e.key === "Escape" &&
+    !$("dialog").open &&
+    $("#fleet").classList.contains("full")
+  )
+    $("#expand").click();
+});
 stage.onpointerdown = (e) => {
   if (e.target.closest("button")) return;
   stage.setPointerCapture(e.pointerId);

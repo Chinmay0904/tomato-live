@@ -63,7 +63,9 @@ A repeat creation request with the same customer, key and canonical JSON returns
 
 ## Tracking and support
 
-An authorized SSE connection sends an initial snapshot, samples state every 500 ms and sends changes with 15-second heartbeat comments. ETA combines great-circle distance, a road multiplier of 1.3, a speed of 25 km/h and preparation or pickup allowances. Closed orders and stale assigned riders have null ETA.
+Each authorized SSE connection receives an initial snapshot. Within one API process, viewers of an order share a 500 ms timer and one snapshot read per tick. Each viewer has its own JWT expiry, last sent value and heartbeat deadline. A slow reader skips intermediate updates and receives the latest state when writable again. After delivery or cancellation, the server sends the final snapshot and ends the stream. The last disconnect releases the timer.
+
+ETA combines great-circle distance, a road multiplier of 1.3, a speed of 25 km/h and preparation or pickup allowances. The displayed distance is measured directly from the rider to the restaurant before collection and to the customer after pickup. Both distance and ETA become null for closed orders and stale assigned riders.
 
 `POST /api/support/ask` verifies access and chooses between `locate_order` and `explain_delay`. The first reads a live snapshot. The second interprets observed conditions such as stale pings or extended preparation. The response uses a template, and an unknown delay stays unconfirmed. Admin delay reports use the same classification.
 
@@ -71,7 +73,7 @@ An authorized SSE connection sends an initial snapshot, samples state every 500 
 
 - A single local database simplifies atomic dispatch and crash recovery. SQLite serializes writes. A multi-host system would need shared transactional storage and coordinated workers.
 - Overwriting rider points keeps spatial storage proportional to fleet size. Historical routes cannot be reconstructed from the point index.
-- Sampling is simple and bounds UI refresh frequency. Reads grow with subscriber count and rapid intermediate changes can be skipped. At larger scale, publish committed changes to a fan-out gateway.
+- Periodic reads grow with the number of distinct tracked orders per process. Rapid intermediate changes can be skipped. At larger scale, publish committed changes to a fan-out gateway.
 - Grouped pickups and nearest-drop-off routing are heuristics. The ETA model does not include traffic or other stops on a batch.
 - Render Free provides an evaluation environment with ephemeral disk. Sleep, restart or redeployment can discard orders and jobs. Durable service requires a persistent volume or external storage.
 

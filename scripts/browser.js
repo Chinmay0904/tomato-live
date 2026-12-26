@@ -10,7 +10,7 @@ try {
   const page = await browser.newPage({
     viewport: { width: 1380, height: 925 },
   });
-  page.setDefaultTimeout(9000);
+  page.setDefaultTimeout(30000);
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
@@ -18,6 +18,13 @@ try {
   });
   await page.goto(process.env.BASE_URL || "http://127.0.0.1:3000");
   await page.locator("#trip").waitFor();
+  await page.locator("#trip small", { hasText: "drop-off" }).waitFor();
+  const marker = await page.locator(".marker.selected").elementHandle();
+  const original = await marker.evaluate((el) => el.style.left);
+  await page.waitForFunction(
+    ([el, x]) => el.isConnected && el.style.left !== x,
+    [marker, original],
+  );
   await page.screenshot({ path: "data/desktop.png" });
   const {
     customers: [c],
@@ -46,6 +53,9 @@ try {
   await page.locator("#snapshot h2", { hasText: "Placed" }).waitFor();
   await status(o, c, "CANCELLED");
   await page.locator("#snapshot h2", { hasText: "Cancelled" }).waitFor();
+  await page
+    .locator("#connection", { hasText: "Final status received" })
+    .waitFor();
   await page.click("#close");
   await page.locator("#pause").click();
   await page.locator("#new").click();
@@ -53,7 +63,11 @@ try {
   await page.locator("#advance").click();
   await page.locator("#ask").click();
   await page.locator(".option").first().click();
-  await page.locator("#answer:not(:empty)").waitFor();
+  await page.locator("#answer .response small").waitFor();
+  await page.locator(".prompts button").last().click();
+  await page.locator("#answer .response small").nth(1).waitFor();
+  assert.equal(await page.locator("#answer .question").count(), 2);
+  await page.screenshot({ path: "data/support.png" });
   console.log(await page.locator("#answer").textContent());
   await page.locator("#close").click();
   await page.locator("[data-tab=riders]").click();
